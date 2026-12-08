@@ -1,0 +1,46 @@
+name: Build APKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: frontend
+      - name: Phone bundle + cap sync
+        run: npm run build:mobile
+        working-directory: frontend
+      - name: Build phone (sideload debug) and watch (debug) APKs
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleSideloadDebug :wear:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opengym-phone-debug-apk
+          path: frontend/android/app/build/outputs/apk/sideload/debug/*.apk
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opengym-watch-debug-apk
+          path: frontend/android/wear/build/outputs/apk/debug/*.apk
+          retention-days: 30
+          if-no-files-found: error
